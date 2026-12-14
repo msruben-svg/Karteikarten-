@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Deine digitalen Karteikarten zum Erstellen und Lernen." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Karteikarten</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .card-face {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .flipped .card-inner { transform: rotateY(180deg); }
+    .card-inner { transition: transform 0.45s ease; transform-style: preserve-3d; }
+    .line-clamp {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- HAUPTANSICHT: Stapel -->
+  <div id="view-home" class="min-h-screen pb-24">
+    <header class="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200 px-5 py-4">
+      <h1 class="text-2xl font-bold tracking-tight">Karteikarten</h1>
+      <p class="text-sm text-slate-500 mt-0.5">Deine digitalen Stapel</p>
+    </header>
+
+    <main class="px-4 pt-5 space-y-3" id="stacks-list">
+      <!-- Stapel werden hier eingefügt -->
+    </main>
+
+    <!-- Leerer Zustand -->
+    <div id="empty-home" class="hidden px-6 pt-20 text-center">
+      <div class="text-5xl mb-4">📚</div>
+      <h2 class="text-xl font-semibold mb-2">Noch keine Stapel</h2>
+      <p class="text-slate-500 text-sm">Tippe auf das + unten, um deinen ersten Stapel anzulegen.</p>
+    </div>
+
+    <!-- Floating Button -->
+    <button onclick="openNewStack()" class="fixed bottom-6 right-5 w-14 h-14 bg-slate-900 text-white rounded-full shadow-lg flex items-center justify-center text-3xl active:scale-95 transition">
+      +
+    </button>
+  </div>
+
+  <!-- STAPEL-ANSICHT -->
+  <div id="view-stack" class="hidden min-h-screen pb-28">
+    <header class="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center gap-3">
+      <button onclick="showHome()" class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-slate-100 text-xl">←</button>
+      <div class="flex-1 min-w-0">
+        <h1 id="stack-title" class="text-lg font-bold truncate"></h1>
+        <p id="stack-count" class="text-xs text-slate-500"></p>
+      </div>
+      <button onclick="openEditStack()" class="text-sm font-medium text-slate-600 px-3 py-1.5 rounded-lg hover:bg-slate-100">Bearbeiten</button>
+    </header>
+
+    <main class="px-4 pt-5 space-y-4" id="cards-list"></main>
+
+    <div id="empty-stack" class="hidden px-6 pt-16 text-center">
+      <div class="text-4xl mb-3">🃏</div>
+      <p class="text-slate-500 text-sm">Dieser Stapel ist noch leer.<br>Füge die erste Karte hinzu.</p>
+    </div>
+
+    <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 flex gap-3">
+      <button onclick="startLearn()" class="flex-1 py-3.5 bg-slate-100 text-slate-800 font-medium rounded-xl active:scale-[0.98]">Lernen</button>
+      <button onclick="openNewCard()" class="flex-1 py-3.5 bg-slate-900 text-white font-medium rounded-xl active:scale-[0.98]">+ Karte</button>
+    </div>
+  </div>
+
+  <!-- KARTEN-FLIP ANSICHT (Lernen) -->
+  <div id="view-learn" class="hidden min-h-screen flex flex-col bg-slate-100">
+    <header class="px-4 py-3 flex items-center justify-between">
+      <button onclick="exitLearn()" class="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow text-lg">←</button>
+      <span id="learn-progress" class="text-sm font-medium text-slate-600"></span>
+      <div class="w-10"></div>
+    </header>
+
+    <div class="flex-1 flex items-center justify-center px-5">
+      <div id="learn-card" class="w-full max-w-sm aspect-[3/4] relative cursor-pointer" onclick="flipLearnCard()">
+        <div class="card-inner w-full h-full relative">
+          <div class="card-face absolute inset-0 bg-white rounded-2xl shadow-xl p-6 flex flex-col">
+            <div class="text-xs font-medium text-slate-400 mb-3 uppercase tracking-wider">Vorderseite</div>
+            <div id="learn-front" class="flex-1 text-xl font-medium leading-relaxed overflow-auto"></div>
+            <div class="text-center text-sm text-slate-400 mt-4">Antippen zum Umdrehen</div>
+          </div>
+          <div class="card-face absolute inset-0 bg-white rounded-2xl shadow-xl p-6 flex flex-col" style="transform: rotateY(180deg);">
+            <div class="text-xs font-medium text-slate-400 mb-3 uppercase tracking-wider">Rückseite</div>
+            <div id="learn-back" class="flex-1 text-xl font-medium leading-relaxed overflow-auto"></div>
+            <div class="text-center text-sm text-slate-400 mt-4">Antippen zum Umdrehen</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="p-5 flex gap-3">
+      <button onclick="nextLearnCard(false)" class="flex-1 py-4 bg-white border border-slate-200 rounded-xl font-medium text-slate-700">Nochmal</button>
+      <button onclick="nextLearnCard(true)" class="flex-1 py-4 bg-emerald-600 text-white rounded-xl font-medium">Kann ich</button>
+    </div>
+  </div>
+
+  <!-- MODAL: Neuer / Bearbeiten Stapel -->
+  <div id="modal-stack" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 animate-slide-up">
+      <h2 id="modal-stack-title" class="text-xl font-bold mb-5">Neuer Stapel</h2>
+      <label class="block text-sm font-medium text-slate-600 mb-1.5">Name des Stapels</label>
+      <input id="stack-name-input" type="text" maxlength="40" placeholder="z.B. Französisch Vokabeln" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 mb-5" />
+      
+      <div class="flex gap-3">
+        <button onclick="closeModal('modal-stack')" class="flex-1 py-3.5 rounded-xl bg-slate-100 font-medium">Abbrechen</button>
+        <button onclick="saveStack()" class="flex-1 py-3.5 rounded-xl bg-slate-900 text-white font-medium">Speichern</button>
+      </div>
+      <button id="btn-delete-stack" onclick="deleteStack()" class="hidden w-full mt-4 py-3 text-red-600 text-sm font-medium">Stapel löschen</button>
+    </div>
+  </div>
+
+  <!-- MODAL: Neue / Bearbeiten Karte -->
+  <div id="modal-card" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 max-h-[90vh] overflow-y-auto">
+      <h2 id="modal-card-title" class="text-xl font-bold mb-5">Neue Karte</h2>
+      
+      <label class="block text-sm font-medium text-slate-600 mb-1.5">Vorderseite <span class="text-slate-400 font-normal">(max. 180 Zeichen)</span></label>
+      <textarea id="card-front" maxlength="180" rows="3" placeholder="Frage oder Begriff..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 mb-1 resize-none"></textarea>
+      <div class="text-right text-xs text-slate-400 mb-4"><span id="front-count">0</span>/180</div>
+
+      <label class="block text-sm font-medium text-slate-600 mb-1.5">Rückseite <span class="text-slate-400 font-normal">(max. 220 Zeichen)</span></label>
+      <textarea id="card-back" maxlength="220" rows="4" placeholder="Antwort oder Erklärung..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900 mb-1 resize-none"></textarea>
+      <div class="text-right text-xs text-slate-400 mb-5"><span id="back-count">0</span>/220</div>
+
+      <div class="flex gap-3">
+        <button onclick="closeModal('modal-card')" class="flex-1 py-3.5 rounded-xl bg-slate-100 font-medium">Abbrechen</button>
+        <button onclick="saveCard()" class="flex-1 py-3.5 rounded-xl bg-slate-900 text-white font-medium">Speichern</button>
+      </div>
+      <button id="btn-delete-card" onclick="deleteCard()" class="hidden w-full mt-4 py-3 text-red-600 text-sm font-medium">Karte löschen</button>
+    </div>
+  </div>
+
+<script>
+  // ========== DATEN ==========
+  let data = JSON.parse(localStorage.getItem('karteikarten_v1') || '{"stacks":[]}');
+  let currentStackId = null;
+  let editingStackId = null;
+  let editingCardId = null;
+  let learnCards = [];
+  let learnIndex = 0;
+  let isFlipped = false;
+
+  function save() {
+    localStorage.setItem('karteikarten_v1', JSON.stringify(data));
+  }
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  // ========== VIEWS ==========
+  function showHome() {
+    document.getElementById('view-home').classList.remove('hidden');
+    document.getElementById('view-stack').classList.add('hidden');
+    document.getElementById('view-learn').classList.add('hidden');
+    renderStacks();
+  }
+
+  function showStack(id) {
+    currentStackId = id;
+    document.getElementById('view-home').classList.add('hidden');
+    document.getElementById('view-stack').classList.remove('hidden');
+    document.getElementById('view-learn').classList.add('hidden');
+    renderCards();
+  }
+
+  // ========== STAPEL ==========
+  function renderStacks() {
+    const list = document.getElementById('stacks-list');
+    const empty = document.getElementById('empty-home');
+    list.innerHTML = '';
+
+    if (data.stacks.length === 0) {
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+
+    data.stacks.forEach(stack => {
+      const count = stack.cards.length;
+      const el = document.createElement('button');
+      el.className = 'w-full text-left bg-white rounded-2xl p-5 shadow-sm border border-slate-100 active:scale-[0.98] transition';
+      el.onclick = () => showStack(stack.id);
+      el.innerHTML = `
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="font-semibold text-lg">${escapeHtml(stack.name)}</h3>
+            <p class="text-sm text-slate-500 mt-1">${count} ${count === 1 ? 'Karte' : 'Karten'}</p>
+          </div>
+          <div class="text-slate-300 text-xl">→</div>
+        </div>
+      `;
+      list.appendChild(el);
+    });
+  }
+
+  function openNewStack() {
+    editingStackId = null;
+    document.getElementById('modal-stack-title').textContent = 'Neuer Stapel';
+    document.getElementById('stack-name-input').value = '';
+    document.getElementById('btn-delete-stack').classList.add('hidden');
+    openModal('modal-stack');
+    setTimeout(() => document.getElementById('stack-name-input').focus(), 100);
+  }
+
+  function openEditStack() {
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    if (!stack) return;
+    editingStackId = stack.id;
+    document.getElementById('modal-stack-title').textContent = 'Stapel bearbeiten';
+    document.getElementById('stack-name-input').value = stack.name;
+    document.getElementById('btn-delete-stack').classList.remove('hidden');
+    openModal('modal-stack');
+  }
+
+  function saveStack() {
+    const name = document.getElementById('stack-name-input').value.trim();
+    if (!name) {
+      alert('Bitte einen Namen eingeben');
+      return;
+    }
+
+    if (editingStackId) {
+      const stack = data.stacks.find(s => s.id === editingStackId);
+      if (stack) stack.name = name;
+    } else {
+      data.stacks.unshift({
+        id: uid(),
+        name: name,
+        cards: [],
+        created: Date.now()
+      });
+    }
+    save();
+    closeModal('modal-stack');
+    if (editingStackId) {
+      renderCards();
+    } else {
+      showHome();
+    }
+  }
+
+  function deleteStack() {
+    if (!confirm('Diesen Stapel und alle Karten wirklich löschen?')) return;
+    data.stacks = data.stacks.filter(s => s.id !== editingStackId);
+    save();
+    closeModal('modal-stack');
+    showHome();
+  }
+
+  // ========== KARTEN ==========
+  function renderCards() {
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    if (!stack) return showHome();
+
+    document.getElementById('stack-title').textContent = stack.name;
+    document.getElementById('stack-count').textContent = stack.cards.length + (stack.cards.length === 1 ? ' Karte' : ' Karten');
+
+    const list = document.getElementById('cards-list');
+    const empty = document.getElementById('empty-stack');
+    list.innerHTML = '';
+
+    if (stack.cards.length === 0) {
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+
+    stack.cards.forEach(card => {
+      const el = document.createElement('div');
+      el.className = 'bg-white rounded-2xl p-5 shadow-sm border border-slate-100';
+      el.innerHTML = `
+        <div class="text-xs font-medium text-slate-400 mb-2 uppercase tracking-wide">Vorderseite</div>
+        <div class="font-medium text-base leading-snug mb-4 line-clamp">${escapeHtml(card.front)}</div>
+        <div class="flex justify-between items-center">
+          <button onclick="openEditCard('${card.id}')" class="text-sm text-slate-500 font-medium px-3 py-1.5 rounded-lg hover:bg-slate-50">Bearbeiten</button>
+          <button onclick="previewCard('${card.id}')" class="text-sm bg-slate-100 text-slate-700 font-medium px-4 py-1.5 rounded-lg">Ansehen</button>
+        </div>
+      `;
+      list.appendChild(el);
+    });
+  }
+
+  function openNewCard() {
+    editingCardId = null;
+    document.getElementById('modal-card-title').textContent = 'Neue Karte';
+    document.getElementById('card-front').value = '';
+    document.getElementById('card-back').value = '';
+    document.getElementById('front-count').textContent = '0';
+    document.getElementById('back-count').textContent = '0';
+    document.getElementById('btn-delete-card').classList.add('hidden');
+    openModal('modal-card');
+  }
+
+  function openEditCard(id) {
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    const card = stack.cards.find(c => c.id === id);
+    if (!card) return;
+
+    editingCardId = id;
+    document.getElementById('modal-card-title').textContent = 'Karte bearbeiten';
+    document.getElementById('card-front').value = card.front;
+    document.getElementById('card-back').value = card.back;
+    document.getElementById('front-count').textContent = card.front.length;
+    document.getElementById('back-count').textContent = card.back.length;
+    document.getElementById('btn-delete-card').classList.remove('hidden');
+    openModal('modal-card');
+  }
+
+  function saveCard() {
+    const front = document.getElementById('card-front').value.trim();
+    const back = document.getElementById('card-back').value.trim();
+
+    if (!front) {
+      alert('Die Vorderseite darf nicht leer sein');
+      return;
+    }
+
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    if (!stack) return;
+
+    if (editingCardId) {
+      const card = stack.cards.find(c => c.id === editingCardId);
+      if (card) {
+        card.front = front;
+        card.back = back;
+      }
+    } else {
+      stack.cards.unshift({
+        id: uid(),
+        front: front,
+        back: back,
+        created: Date.now()
+      });
+    }
+    save();
+    closeModal('modal-card');
+    renderCards();
+  }
+
+  function deleteCard() {
+    if (!confirm('Diese Karte wirklich löschen?')) return;
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    stack.cards = stack.cards.filter(c => c.id !== editingCardId);
+    save();
+    closeModal('modal-card');
+    renderCards();
+  }
+
+  // Zeichen zählen
+  document.getElementById('card-front').addEventListener('input', e => {
+    document.getElementById('front-count').textContent = e.target.value.length;
+  });
+  document.getElementById('card-back').addEventListener('input', e => {
+    document.getElementById('back-count').textContent = e.target.value.length;
+  });
+
+  // ========== LERNEN ==========
+  function startLearn() {
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    if (!stack || stack.cards.length === 0) {
+      alert('Keine Karten zum Lernen vorhanden');
+      return;
+    }
+    learnCards = [...stack.cards].sort(() => Math.random() - 0.5);
+    learnIndex = 0;
+    isFlipped = false;
+    document.getElementById('view-stack').classList.add('hidden');
+    document.getElementById('view-learn').classList.remove('hidden');
+    showLearnCard();
+  }
+
+  function showLearnCard() {
+    const card = learnCards[learnIndex];
+    document.getElementById('learn-front').textContent = card.front;
+    document.getElementById('learn-back').textContent = card.back || '—';
+    document.getElementById('learn-progress').textContent = `${learnIndex + 1} / ${learnCards.length}`;
+    document.getElementById('learn-card').classList.remove('flipped');
+    isFlipped = false;
+  }
+
+  function flipLearnCard() {
+    isFlipped = !isFlipped;
+    document.getElementById('learn-card').classList.toggle('flipped', isFlipped);
+  }
+
+  function nextLearnCard(known) {
+    learnIndex++;
+    if (learnIndex >= learnCards.length) {
+      alert('Fertig! Du hast alle Karten durchgearbeitet.');
+      exitLearn();
+      return;
+    }
+    showLearnCard();
+  }
+
+  function exitLearn() {
+    document.getElementById('view-learn').classList.add('hidden');
+    document.getElementById('view-stack').classList.remove('hidden');
+  }
+
+  function previewCard(id) {
+    const stack = data.stacks.find(s => s.id === currentStackId);
+    const card = stack.cards.find(c => c.id === id);
+    if (!card) return;
+    learnCards = [card];
+    learnIndex = 0;
+    isFlipped = false;
+    document.getElementById('view-stack').classList.add('hidden');
+    document.getElementById('view-learn').classList.remove('hidden');
+    showLearnCard();
+  }
+
+  // ========== MODALS ==========
+  function openModal(id) {
+    document.getElementById(id).classList.remove('hidden');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Start
+  showHome();
+</script>
+</body>
+</html>
